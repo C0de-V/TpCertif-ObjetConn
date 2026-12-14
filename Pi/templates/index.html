@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Station d'Alunissage — Télémétrie 2D</title>
+    <style>
+        :root {
+            --bg: #101216;
+            --panel: #171a20;
+            --card: #20242c;
+            --border: #2f3542;
+            --text: #f1f5f9;
+            --muted: #8e96a4;
+            --primary: #34d399;
+            --secondary: #fbbf24;
+            --danger: #fb7185;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* En-tête */
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 20px;
+            background: var(--panel);
+            border-bottom: 1px solid var(--border);
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        header h1 {
+            font-size: 16px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+        }
+
+        .badges {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .badge {
+            padding: 5px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 700;
+            background: var(--card);
+            border: 1px solid var(--border);
+        }
+
+        .ble-on {
+            color: var(--primary);
+            border-color: rgba(52, 211, 153, 0.45);
+        }
+
+        .ble-off {
+            color: var(--danger);
+            border-color: rgba(251, 113, 133, 0.45);
+        }
+
+        .st-wait {
+            color: var(--text);
+        }
+
+        .st-fly {
+            color: var(--secondary);
+            border-color: rgba(251, 191, 36, 0.45);
+        }
+
+        .st-pass {
+            color: var(--primary);
+            border-color: rgba(52, 211, 153, 0.45);
+        }
+
+        .st-fail {
+            color: var(--danger);
+            border-color: rgba(251, 113, 133, 0.45);
+        }
+
+        .st-stop {
+            color: var(--muted);
+        }
+
+        /* Disposition 3 colonnes : Gauche (Paramètres) | Centre (Graphique) | Droite (Instruments & Journal) */
+        main {
+            flex: 1;
+            display: grid;
+            grid-template-columns: 280px 1fr 305px;
+            gap: 14px;
+            padding: 14px;
+            max-width: 1660px;
+            width: 100%;
+            margin: 0 auto;
+        }
+
+        @media (max-width: 1150px) {
+            main {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .panel {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .panel h2 {
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.9px;
+            color: var(--primary);
+            padding-bottom: 8px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .thruster-pill {
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 700;
+            background: var(--card);
+            border: 1px solid var(--border);
+            color: var(--muted);
+        }
+
+        .thruster-pill.active {
+            background: var(--secondary);
+            border-color: var(--secondary);
+            color: #101216;
+        }
+
+        /* Paramètres gauche */
+        .presets {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+        }
+
+        .presets button {
+            background: var(--card);
+            border: 1px solid var(--border);
+            color: var(--text);
+            padding: 6px 4px;
+            border-radius: 6px;
+            font-size: 12px;
+            cursor: pointer;
+        }
+
+        .presets button:hover {
+            border-color: var(--primary);
+            color: var(--primary);
+        }
+
+        .config-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 9px;
+        }
+
+        .field {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .field label {
+            font-size: 11px;
+            color: var(--muted);
+        }
+
+        .field input {
+            width: 100%;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 7px 8px;
+            color: var(--text);
+            font-size: 13px;
+        }
+
+        .field input:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+
+        .actions {
+            display: grid;
+            grid-template-columns: 1.3fr 1fr;
+            gap: 8px;
+            margin-top: 4px;
+        }
+
+        .btn {
+            border: none;
+            border-radius: 7px;
+            padding: 10px;
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+            cursor: pointer;
+        }
+
+        .btn-start {
+            background: var(--primary);
+            color: #0b1410;
+        }
+
+        .btn-abort {
+            background: rgba(251, 113, 133, 0.14);
+            border: 1px solid rgba(251, 113, 133, 0.45);
+            color: var(--danger);
+        }
+
+        /* Graphique centre */
+        .canvas-panel {
+            padding: 10px;
+            min-height: 510px;
+        }
+
+        .canvas-box {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            min-height: 490px;
+            border-radius: 8px;
+            overflow: hidden;
+            border: 1px solid var(--border);
+            background: #13151a;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .hud-top {
+            position: absolute;
+            top: 10px;
+            left: 52px;
+            right: 14px;
+            display: flex;
+            justify-content: space-between;
+            pointer-events: none;
+            font-size: 12px;
+        }
+
+        .hud-chip {
+            background: rgba(23, 26, 32, 0.88);
+            border: 1px solid var(--border);
+            padding: 4px 10px;
+            border-radius: 6px;
+        }
+
+        /* Instruments & journal droite */
+        .gauges {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .gauge {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 10px;
+        }
+
+        .gauge.wide {
+            grid-column: span 2;
+        }
+
+        .gauge-top {
+            display: flex;
+            justify-content: space-between;
+            font-size: 11px;
+            color: var(--muted);
+            margin-bottom: 4px;
+        }
+
+        .gauge-val {
+            font-size: 18px;
+            font-weight: 700;
+            margin-bottom: 6px;
+        }
+
+        .track {
+            width: 100%;
+            height: 6px;
+            background: #101216;
+            border-radius: 99px;
+            overflow: hidden;
+        }
+
+        .fill {
+            height: 100%;
+            background: var(--primary);
+            transition: width 0.1s linear;
+        }
+
+        .history-wrap {
+            flex: 1;
+            overflow-y: auto;
+            max-height: 245px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: var(--card);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+        }
+
+        th,
+        td {
+            padding: 7px 8px;
+            text-align: left;
+            border-bottom: 1px solid var(--border);
+        }
+
+        th {
+            background: #272c36;
+            color: var(--muted);
+            position: sticky;
+            top: 0;
+        }
+
+        .ok {
+            color: var(--primary);
+            font-weight: 700;
+        }
+
+        .fail {
+            color: var(--danger);
+            font-weight: 700;
+        }
+
+        .stop {
+            color: var(--muted);
+        }
+    </style>
+</head>
+
+<body>
+    <header>
+        <h1>Station d'Alunissage — Télémétrie 2D</h1>
+        <div class="badges">
+            <span id="stateBadge" class="badge st-wait">STATUT : PRÊT</span>
+            <span id="bleBadge" class="badge ble-off">BLE : DÉCONNECTÉ</span>
+        </div>
+    </header>
+
+    <main>
+        <!-- GAUCHE : PARAMÈTRES -->
+        <section class="panel">
+            <h2>Paramètres de Vol</h2>
+
+            <div class="presets">
+                <button type="button" onclick="setPreset('moon')">Lune</button>
+                <button type="button" onclick="setPreset('mars')">Mars</button>
+                <button type="button" onclick="setPreset('europa')">Europe</button>
+                <button type="button" onclick="setPreset('earth')">Terre</button>
+            </div>
+
+            <div class="config-grid">
+                <div class="field">
+                    <label for="cfg_gravity">Gravité (m/s²)</label>
+                    <input id="cfg_gravity" type="number" step="0.01" value="1.62" />
+                </div>
+                <div class="field">
+                    <label for="cfg_alt_init">Altitude init. (m)</label>
+                    <input id="cfg_alt_init" type="number" step="1" value="85" />
+                </div>
+                <div class="field">
+                    <label for="cfg_fuel_init">Carburant (%)</label>
+                    <input id="cfg_fuel_init" type="number" min="0" max="100" step="5" value="100" />
+                </div>
+                <div class="field">
+                    <label for="cfg_v_landing_max">Seuil posé (m/s)</label>
+                    <input id="cfg_v_landing_max" type="number" step="0.1" value="3.5" />
+                </div>
+                <div class="field">
+                    <label for="cfg_v_down_max">V. descente max</label>
+                    <input id="cfg_v_down_max" type="number" step="1" value="25" />
+                </div>
+                <div class="field">
+                    <label for="cfg_v_up_max">V. montée max</label>
+                    <input id="cfg_v_up_max" type="number" step="1" value="15" />
+                </div>
+                <div class="field">
+                    <label for="cfg_v_lat_max">V. latérale max</label>
+                    <input id="cfg_v_lat_max" type="number" step="1" value="20" />
+                </div>
+                <div class="field">
+                    <label for="cfg_lat_damping">Amort. latéral</label>
+                    <input id="cfg_lat_damping" type="number" step="0.01" value="0.15" />
+                </div>
+            </div>
+
+            <div class="actions">
+                <button type="button" class="btn btn-start" onclick="startMission()">Lancer</button>
+                <button type="button" class="btn btn-abort" onclick="abortMission()">Abandonner</button>
+            </div>
+        </section>
+
+        <!-- CENTRE : GRAPHIQUE 2D -->
+        <section class="panel canvas-panel">
+            <div class="canvas-box" id="canvasBox">
+                <canvas id="scene"></canvas>
+                <div class="hud-top">
+                    <div class="hud-chip">Zone cible : <strong id="hudTarget">0.0 m</strong></div>
+                    <div class="hud-chip">Écart ΔX : <strong id="hudDelta">0.0 m</strong></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- DROITE : INSTRUMENTS & JOURNAL -->
+        <section class="panel">
+            <h2>
+                <span>Instruments Bord</span>
+                <span id="thrusterTag" class="thruster-pill">MOTEUR OFF</span>
+            </h2>
+
+            <div class="gauges">
+                <div class="gauge">
+                    <div class="gauge-top"><span>Altitude Y</span><span>150m</span></div>
+                    <div class="gauge-val" id="valY">85.0 m</div>
+                    <div class="track">
+                        <div class="fill" id="barY" style="width:56%"></div>
+                    </div>
+                </div>
+
+                <div class="gauge">
+                    <div class="gauge-top"><span>Angle</span><span>&pm;15°</span></div>
+                    <div class="gauge-val" id="valRoll">0°</div>
+                    <div class="track">
+                        <div class="fill" id="barRoll" style="width:50%"></div>
+                    </div>
+                </div>
+
+                <div class="gauge">
+                    <div class="gauge-top"><span>Vitesse Vy</span><span>Vert.</span></div>
+                    <div class="gauge-val" id="valVy">0.0 m/s</div>
+                    <div class="track">
+                        <div class="fill" id="barVy" style="width:0%"></div>
+                    </div>
+                </div>
+
+                <div class="gauge">
+                    <div class="gauge-top"><span>Vitesse Vx</span><span>Horiz.</span></div>
+                    <div class="gauge-val" id="valVx">0.0 m/s</div>
+                    <div class="track">
+                        <div class="fill" id="barVx" style="width:50%"></div>
+                    </div>
+                </div>
+
+                <div class="gauge wide">
+                    <div class="gauge-top"><span>Carburant</span><span>0-100%</span></div>
+                    <div class="gauge-val" id="valFuel">100.0%</div>
+                    <div class="track">
+                        <div class="fill" id="barFuel" style="width:100%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <h2>Journal des Vols</h2>
+            <div class="history-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Issue</th>
+                            <th>Écart</th>
+                            <th>Détail</th>
+                        </tr>
+                    </thead>
+                    <tbody id="historyBody">
+                        <tr>
+                            <td colspan="4" style="color:var(--muted); text-align:center;">Aucune mission</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        let state = {
+            ble_connected: false,
+            state: "WAIT",
+            x: 0,
+            y: 85,
+            vx: 0,
+            vy: 0,
+            roll: 0,
+            btn: 0,
+            fuel: 100,
+            target_x: 0,
+            score: null,
+            reason: "",
+            config: {
+                gravity: 1.62,
+                v_up_max: 15,
+                v_down_max: 25,
+                v_lat_max: 20,
+                fuel_init: 100,
+                alt_init: 85,
+                v_landing_max: 3.5,
+                lat_damping: 0.15
+            },
+            trajectory: [],
+            history: []
+        };
+
+        let cfgLoaded = false;
+
+        const PRESETS = {
+            moon: {gravity: 1.62, alt_init: 85, fuel_init: 100, v_landing_max: 3.5, v_down_max: 25, v_up_max: 15, v_lat_max: 20, lat_damping: 0.15},
+            mars: {gravity: 3.72, alt_init: 100, fuel_init: 100, v_landing_max: 4.0, v_down_max: 30, v_up_max: 18, v_lat_max: 22, lat_damping: 0.22},
+            europa: {gravity: 1.31, alt_init: 80, fuel_init: 80, v_landing_max: 3.0, v_down_max: 22, v_up_max: 14, v_lat_max: 18, lat_damping: 0.10},
+            earth: {gravity: 9.81, alt_init: 110, fuel_init: 100, v_landing_max: 4.5, v_down_max: 35, v_up_max: 22, v_lat_max: 25, lat_damping: 0.35}
+        };
+
+        function setPreset(name) {
+            const p = PRESETS[name];
+            if (!p) return;
+            for (const [k, v] of Object.entries(p)) {
+                const el = document.getElementById("cfg_" + k);
+                if (el) el.value = v;
+            }
+        }
+
+        async function startMission() {
+            const keys = ["gravity", "alt_init", "fuel_init", "v_landing_max", "v_down_max", "v_up_max", "v_lat_max", "lat_damping"];
+            const body = {};
+            for (const k of keys) {
+                body[k] = parseFloat(document.getElementById("cfg_" + k).value);
+            }
+            body.fuel_init = Math.max(0, Math.min(100, isNaN(body.fuel_init) ? 100 : body.fuel_init));
+            document.getElementById("cfg_fuel_init").value = body.fuel_init;
+
+            await fetch("/api/start", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify(body)
+            });
+        }
+
+        async function abortMission() {
+            await fetch("/api/abort", {method: "POST"});
+        }
+
+        async function fetchState() {
+            try {
+                const res = await fetch("/api/state");
+                if (!res.ok) return;
+                state = await res.json();
+
+                if (!cfgLoaded && state.config) {
+                    for (const [k, v] of Object.entries(state.config)) {
+                        const el = document.getElementById("cfg_" + k);
+                        if (el) el.value = v;
+                    }
+                    cfgLoaded = true;
+                }
+                updateUI();
+                drawScene();
+            } catch (e) { }
+        }
+
+        function updateUI() {
+            const bleEl = document.getElementById("bleBadge");
+            bleEl.textContent = state.ble_connected ? "BLE : ESP32 CONNECTÉ" : "BLE : RECHERCHE...";
+            bleEl.className = state.ble_connected ? "badge ble-on" : "badge ble-off";
+
+            const stEl = document.getElementById("stateBadge");
+            const map = {
+                WAIT: ["STATUT : PRÊT", "badge st-wait"],
+                FLY: ["STATUT : EN VOL", "badge st-fly"],
+                PASS: ["STATUT : RÉUSSI", "badge st-pass"],
+                FAIL: ["STATUT : ÉCHEC", "badge st-fail"],
+                STOP: ["STATUT : ARRÊTÉ", "badge st-stop"]
+            };
+            const [label, cls] = map[state.state] || map.WAIT;
+            stEl.textContent = label;
+            stEl.className = cls;
+
+            const tTag = document.getElementById("thrusterTag");
+            if (state.btn === 1 && state.state === "FLY" && state.fuel > 0) {
+                tTag.textContent = "MOTEUR ACTIF";
+                tTag.className = "thruster-pill active";
+            } else {
+                tTag.textContent = "MOTEUR OFF";
+                tTag.className = "thruster-pill";
+            }
+
+            const dx = state.x - state.target_x;
+            document.getElementById("hudTarget").textContent = `${state.target_x.toFixed(1)} m`;
+            const deltaEl = document.getElementById("hudDelta");
+            deltaEl.textContent = `${dx >= 0 ? "+" : ""}${dx.toFixed(1)} m`;
+            deltaEl.style.color = Math.abs(dx) <= 6 ? "var(--primary)" : "var(--text)";
+
+            document.getElementById("valY").textContent = `${state.y.toFixed(1)} m`;
+            document.getElementById("barY").style.width = `${Math.max(0, Math.min(100, (state.y / 150) * 100))}%`;
+
+            document.getElementById("valRoll").textContent = `${state.roll}°`;
+            const barRoll = document.getElementById("barRoll");
+            barRoll.style.width = `${Math.max(0, Math.min(100, ((state.roll + 90) / 180) * 100))}%`;
+            barRoll.style.background = Math.abs(state.roll) <= 15 ? "var(--primary)" : "var(--secondary)";
+
+            const vSeuil = state.config ? state.config.v_landing_max : 3.5;
+            document.getElementById("valVy").textContent = `${state.vy.toFixed(1)} m/s`;
+            const barVy = document.getElementById("barVy");
+            barVy.style.width = `${Math.min(100, (Math.abs(state.vy) / 25) * 100)}%`;
+            barVy.style.background = Math.abs(state.vy) <= vSeuil ? "var(--primary)" : (Math.abs(state.vy) > 15 ? "var(--danger)" : "var(--secondary)");
+
+            document.getElementById("valVx").textContent = `${state.vx.toFixed(1)} m/s`;
+            const barVx = document.getElementById("barVx");
+            barVx.style.width = `${Math.max(0, Math.min(100, ((state.vx + 20) / 40) * 100))}%`;
+            barVx.style.background = Math.abs(state.vx) <= vSeuil ? "var(--primary)" : "var(--secondary)";
+
+            const pct = Math.max(0, Math.min(100, state.fuel));
+            document.getElementById("valFuel").textContent = `${pct.toFixed(1)}%`;
+            const barFuel = document.getElementById("barFuel");
+            barFuel.style.width = `${pct}%`;
+            barFuel.style.background = pct > 30 ? "var(--primary)" : (pct > 15 ? "var(--secondary)" : "var(--danger)");
+
+            const tbody = document.getElementById("historyBody");
+            if (!state.history || state.history.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="4" style="color:var(--muted); text-align:center;">Aucune mission</td></tr>`;
+            } else {
+                tbody.innerHTML = state.history.map(h => {
+                    const c = h.result === "Succès" ? "ok" : (h.result === "Échec" ? "fail" : "stop");
+                    const s = (h.score !== null && h.score !== undefined) ? `${h.score} m` : "—";
+                    return `<tr>
+            <td>#${h.id}</td>
+            <td class="${c}">${h.result}</td>
+            <td>${s}</td>
+            <td style="color:var(--muted)">${h.reason}</td>
+          </tr>`;
+                }).join("");
+            }
+        }
+
+        // --- GRAPHIQUE 2D ---
+        const canvas = document.getElementById("scene");
+        const ctx = canvas.getContext("2d");
+
+        function resize() {
+            const box = document.getElementById("canvasBox");
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = box.clientWidth * dpr;
+            canvas.height = box.clientHeight * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            drawScene();
+        }
+        window.addEventListener("resize", resize);
+
+        function drawScene() {
+            const W = canvas.clientWidth;
+            const H = canvas.clientHeight;
+            const padL = 46, padR = 20, padT = 42, padB = 34;
+            const plotW = Math.max(80, W - padL - padR);
+            const plotH = Math.max(80, H - padT - padB);
+
+            const toX = (wx) => padL + ((wx + 100) / 200) * plotW;
+            const toY = (wy) => padT + plotH - (wy / 150) * plotH;
+
+            // Fond sombre anthracite
+            ctx.fillStyle = "#13151a";
+            ctx.fillRect(0, 0, W, H);
+
+            // Sous-grille fine (12.5 m)
+            ctx.strokeStyle = "#1b1f27";
+            ctx.lineWidth = 1;
+            for (let y = 0; y <= 150; y += 12.5) {
+                const py = toY(y);
+                ctx.beginPath();
+                ctx.moveTo(padL, py);
+                ctx.lineTo(padL + plotW, py);
+                ctx.stroke();
+            }
+            for (let x = -100; x <= 100; x += 12.5) {
+                const px = toX(x);
+                ctx.beginPath();
+                ctx.moveTo(px, padT);
+                ctx.lineTo(px, padT + plotH);
+                ctx.stroke();
+            }
+
+            // Grille principale (25 m)
+            ctx.strokeStyle = "#262b36";
+            ctx.fillStyle = "#7d8594";
+            ctx.font = "11px sans-serif";
+
+            for (let y = 0; y <= 150; y += 25) {
+                const py = toY(y);
+                ctx.beginPath();
+                ctx.moveTo(padL, py);
+                ctx.lineTo(padL + plotW, py);
+                ctx.stroke();
+                ctx.textAlign = "right";
+                ctx.fillText(`${y}m`, padL - 6, py + 4);
+            }
+
+            for (let x = -100; x <= 100; x += 25) {
+                const px = toX(x);
+                ctx.beginPath();
+                ctx.moveTo(px, padT);
+                ctx.lineTo(px, padT + plotH);
+                ctx.stroke();
+                ctx.textAlign = "center";
+                ctx.fillText(`${x}`, px, padT + plotH + 18);
+            }
+
+            // Axe central X = 0 discret
+            const zeroX = toX(0);
+            ctx.strokeStyle = "#353c4b";
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.moveTo(zeroX, padT);
+            ctx.lineTo(zeroX, padT + plotH);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Cadre de zone
+            ctx.strokeStyle = "#3b4252";
+            ctx.lineWidth = 1.2;
+            ctx.strokeRect(padL, padT, plotW, plotH);
+
+            // Sol (Y = 0)
+            const groundY = toY(0);
+            ctx.strokeStyle = "#8e96a4";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(padL, groundY);
+            ctx.lineTo(padL + plotW, groundY);
+            ctx.stroke();
+
+            // Cible : uniquement une simple barre sans drapeau
+            const tx = toX(state.target_x);
+            const barHalf = Math.max(22, (6 / 200) * plotW);
+            const aligned = Math.abs(state.x - state.target_x) <= 6;
+            ctx.fillStyle = aligned ? "#34d399" : "#fbbf24";
+            ctx.fillRect(tx - barHalf, groundY - 3, barHalf * 2, 6);
+
+            // Trajectoire en pointillés émeraude
+            const pts = state.trajectory || [];
+            if (pts.length >= 2) {
+                ctx.strokeStyle = "rgba(52, 211, 153, 0.8)";
+                ctx.lineWidth = 2;
+                ctx.setLineDash([5, 4]);
+                ctx.beginPath();
+                ctx.moveTo(toX(pts[0][0]), toY(pts[0][1]));
+                for (let i = 1; i < pts.length; i++) {
+                    ctx.lineTo(toX(pts[i][0]), toY(pts[i][1]));
+                }
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            // Repère vertical discret sous la capsule
+            const sx = toX(state.x);
+            const sy = toY(state.y);
+            if (state.state === "FLY" && state.y > 2) {
+                ctx.strokeStyle = "rgba(52, 211, 153, 0.22)";
+                ctx.setLineDash([3, 3]);
+                ctx.beginPath();
+                ctx.moveTo(sx, sy + 9);
+                ctx.lineTo(sx, groundY);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            // Capsule d'atterrissage (losange + patins)
+            ctx.save();
+            ctx.translate(sx, sy - 7);
+            ctx.rotate((state.roll * Math.PI) / 180);
+
+            // Jet propulseur corail
+            if (state.state === "FLY" && state.btn === 1 && state.fuel > 0) {
+                ctx.fillStyle = "#fb7185";
+                ctx.beginPath();
+                ctx.moveTo(-4, 7);
+                ctx.lineTo(0, 19);
+                ctx.lineTo(4, 7);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            // Patins d'atterrissage
+            ctx.strokeStyle = "#cbd5e1";
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(-4, 4);
+            ctx.lineTo(-9, 8);
+            ctx.moveTo(4, 4);
+            ctx.lineTo(9, 8);
+            ctx.stroke();
+
+            // Corps capsule
+            ctx.fillStyle = "#f1f5f9";
+            ctx.beginPath();
+            ctx.moveTo(0, -10);
+            ctx.lineTo(8, 0);
+            ctx.lineTo(5, 6);
+            ctx.lineTo(-5, 6);
+            ctx.lineTo(-8, 0);
+            ctx.closePath();
+            ctx.fill();
+
+            // Bande centrale émeraude
+            ctx.fillStyle = "#34d399";
+            ctx.fillRect(-5, -2, 10, 3);
+
+            ctx.restore();
+
+            // Bandeau de fin de mission
+            if (state.state === "PASS" || state.state === "FAIL" || state.state === "STOP") {
+                const color = state.state === "PASS" ? "#34d399" : (state.state === "FAIL" ? "#fb7185" : "#8e96a4");
+                const title = state.state === "PASS"
+                    ? `ATTERRISSAGE RÉUSSI (Écart : ${state.score} m)`
+                    : (state.state === "FAIL" ? "ÉCHEC DE LA MISSION" : "MISSION ABANDONNÉE");
+
+                const bw = Math.min(400, W - 40);
+                const bh = 56;
+                const bx = (W - bw) / 2;
+                const by = H * 0.22;
+
+                ctx.fillStyle = "rgba(16, 18, 22, 0.92)";
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 1.5;
+                ctx.fillRect(bx, by, bw, bh);
+                ctx.strokeRect(bx, by, bw, bh);
+
+                ctx.fillStyle = color;
+                ctx.font = "bold 14px sans-serif";
+                ctx.textAlign = "center";
+                ctx.fillText(title, W / 2, by + 23);
+
+                ctx.fillStyle = "#d1d5db";
+                ctx.font = "12px sans-serif";
+                ctx.fillText(state.reason || "", W / 2, by + 43);
+            }
+        }
+
+        resize();
+        setInterval(fetchState, 100);
+        fetchState();
+    </script>
+</body>
+
+</html>
